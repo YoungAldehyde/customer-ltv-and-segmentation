@@ -1,16 +1,23 @@
-# Synthetic store · simulated currency units
+# Synthetic data (simulated currency)
 
-4,197 existing customers. Forecast window from 2024-03-26 to 2024-06-24 exclusive.
+![Spending by decile and total error](chart.png)
 
-| Forecast | Mean absolute error | Total bias |
-| --- | ---: | ---: |
-| recent | 97.77 | +10.7% |
-| BG/NBD x spend | 84.76 | +5.2% |
-| Boosting | 97.31 | -3.7% |
+## 2024-03-26 to 2024-06-24 (end excluded)
 
-Gamma-Gamma population mean fallback for 0 one-time buyers. The fallback uses median repeat spend in the calibration period.
+4,197 existing customers.
 
-BG/NBD required numerical integration for 0 customers.
+| Forecast | MAE [95% interval] | MAE minus recent [95% interval] | Total bias |
+| --- | ---: | ---: | ---: |
+| recent | 97.77 [90.27, 106.12] | 0.00 [0.00, 0.00] | +10.7% |
+| BG/NBD x spend | 84.76 [78.58, 90.90] | -13.01 [-17.39, -8.94] | +5.2% |
+| Boosting | 97.31 [89.55, 107.41] | -0.47 [-5.97, 5.63] | -3.7% |
+| Zero | 150.39 [134.88, 167.70] | 52.62 [38.62, 66.40] | -100.0% |
+| Prior median | 150.39 [134.88, 167.70] | 52.62 [38.62, 66.40] | -100.0% |
+
+Prior fallback for 0 single-purchase customers. Numerical integration for 0 customers.
+
+Intervals use 1,000 customer resamples with the same draws for all forecasts. They condition on the fitted models. A negative paired difference favors the candidate. The prior median uses the previous 90 days among customers already known at that window's start.
+
 
 ## Groups at the forecast date
 
@@ -23,6 +30,6 @@ BG/NBD required numerical integration for 0 customers.
 
 Profile inputs are medians. Actual spend is a mean. Similar clusters can receive the same description.
 
-![Retention and revenue by observed age](chart.png)
+![Retention and revenue by observed age](cohorts.png)
 
 Each point pools acquisition cohorts with a full 30-day window. Month zero includes the initial purchase.

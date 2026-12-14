@@ -1,43 +1,42 @@
-# How much will existing customers spend in the next 90 days?
+# Can a better customer forecast still miss the budget?
 
-A retention team wants to know where expected revenue is concentrated before allocating a test budget. This case study compares two forecasting methods, groups customers by purchase history and proposes three experiments.
+**Yes.** The best individual forecast missed the total by **35.7%**. Across 5,281 customers in UCI Online Retail II, a BG/NBD purchase model paired with a spend estimate reduced mean absolute error from £421.19 to £391.14. The highest predicted spending group spent substantially more than forecast.
 
-**Public data decision — hold the budget forecast.** On [5,281 UCI customers](reports/public/results.md), BG/NBD with a spend estimate had the lowest customer-level absolute error (£391). Even the closest aggregate forecast fell 29% short. I would check the holiday period against earlier autumn windows before sizing a retention budget. The report identifies 1,655 one-time customers who needed a fallback spend estimate and 300 forecasts evaluated by numerical integration.
+![UCI Online Retail II. Actual and predicted spending by decile alongside aggregate bias](reports/public/chart.png)
 
-**What the simulation shows** — For individual forecasts I would start with the purchase-frequency and spend model. Its mean absolute error was 84.76 simulated units, compared with 97.31 for boosting. For aggregate planning I would also check boosting because its total was closer to actual spend.
+[Both autumn backtests](reports/public/results.md) · [Data rules](docs/data.md) · [Segment and retention tests](docs/strategy_memo.md)
 
-![Purchase rate and spend by customer age](reports/chart.png)
+## Two decisions from one backtest
 
-**[See the forecast comparison](reports/results.md)** · [Read the strategy memo](docs/strategy_memo.md) · [Data rules](docs/data.md)
+**Customer targeting.** The paired difference in absolute error was -£30.05 per customer (95% interval -£54.33 to -£10.13) versus carrying recent spend forward. Use the scores to design a retention experiment. A high forecast alone gives no evidence that a discount will change behavior.
 
-Here LTV means **90-day gross purchase value per existing customer**. The horizon is short enough to test against observed purchases. Margin, returns, discount costs and revenue beyond the horizon are outside this estimate.
+**Budget planning.** Even the closest aggregate prediction, from gradient boosting, was 29.0% below the total. A separate test on 3,373 existing customers in the same months of 2010 also found a 35.7% shortfall for the purchase model. Its customer-level advantage that year was uncertain (difference -£2.96, interval -£26.93 to +£21.37). Check seasonal calibration on additional periods before committing a budget.
 
-| Method | What it learns |
-| --- | --- |
-| Recent spend | Carry the previous 90 days forward as a baseline. |
-| BG/NBD × Gamma-Gamma | Forecast repeat purchase days, then multiply by estimated spend per purchase day. |
-| Gradient boosting | Learn the relationship between prior behavior and the next 90 days at an earlier cutoff. |
+Here LTV covers 90 days of gross purchase value for existing customers. The model multiplies expected purchase days by estimated spend per purchase day. Both intervals use 1,000 paired customer resamples with forecasts held fixed. Neither test identifies the cause of the shortfall.
 
-Compare per-customer absolute error and total revenue bias together. A method can look good by predicting zero for most shoppers while badly understating total demand. K-means groups are descriptive. High predicted value alone does not justify a discount.
+## Synthetic data
 
-## Run with retailer transactions
+The simulated store draws repeat activity and spend from distributions close to the model's assumptions. Its [forecast and cohort report](reports/results.md) illustrates how those assumptions affect the comparison.
 
-Run `python public_sample.py` for the UCI analysis. The workbook stays in temporary storage. The report and chart go to `reports/public/`.
+![Synthetic data, customer spending and total bias](reports/chart.png)
 
-The optional source is [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) by Daqing Chen, UCI Machine Learning Repository, [DOI 10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Extract the workbook and run `python run.py --workbook data/online_retail_II.xlsx`. Both sheets are combined and cleaned. No workbook or customer rows are committed.
+## Data and credit
 
-## Run it
+Daqing Chen, [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii), UCI Machine Learning Repository, [DOI 10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Both worksheets are combined before aggregating purchase days.
 
-Use Python 3.11 in a fresh virtual environment. The default run uses seeded synthetic data and needs no account.
+## Reproduce it
+
+Use Python 3.11 in a fresh environment. Run the first three commands for the synthetic example and tests. The last command downloads the public dataset into temporary storage and writes aggregate results to `reports/public/`. No source rows are committed.
 
 ```sh
 python -m pip install -r requirements.txt
 python run.py
 python -m pytest -q
+python public_sample.py
 ```
 
-Open [the generated report](reports/results.md) or see the [latest verification run](https://github.com/YoungAldehyde/customer-ltv-and-segmentation/actions).
+[See the verification runs](https://github.com/YoungAldehyde/customer-ltv-and-segmentation/actions)
 
 ## 한국어 요약
 
-기존 고객의 향후 90일 구매액을 예측합니다. 단순 기준선, 확률 모형, 머신러닝을 같은 기간에 비교하고 고객군별로 어떤 실험을 먼저 할지 제안합니다. UCI 고객 5,281명 분석에서는 오차가 가장 작은 총액 예측도 실제보다 29% 낮아 예산 적용을 보류했습니다.
+UCI 리테일 기존 고객 5,281명의 90일 구매액을 예측했습니다. 고객별 절대오차가 평균 30.05파운드 줄었지만 총액은 35.7% 낮게 예측했습니다. 고객군별 실험과 예산 책정에 서로 다른 판단 기준이 필요한 이유를 보여줍니다.
