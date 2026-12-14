@@ -8,6 +8,8 @@
 | BG/NBD x spend | 84.76 | +5.2% |
 | Boosting | 97.31 | -3.7% |
 
+Gamma-Gamma population mean fallback for 0 one-time buyers. The fallback uses median repeat spend in the calibration period.
+
 ## Groups at the forecast date
 
 | Group | Customers | Days since last order | Purchase days | Prior spend | Actual next 90 days |

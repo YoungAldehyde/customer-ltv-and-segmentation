@@ -32,3 +32,23 @@ def test_gamma_boundary_keeps_repeat_posterior():
     assert count==1 and result.tolist()==[17.,22.]
     finite,count = posterior_spend(frame,dict(p=2.,q=3.,v=4.),17.)
     assert count==0 and finite.tolist()==[4.,88/6]
+
+
+def test_invalid_closed_form_is_integrated():
+    from run import stable_counts
+    import numpy as np
+
+    class Model:
+        params_ = dict(r=1,alpha=10,a=1,b=1)
+
+        def predict(self,*args):
+            return np.array([np.nan,12.])
+
+        def conditional_probability_alive(self,*args):
+            return np.ones(1)
+
+    f = pd.DataFrame(dict(frequency=[0,1],recency=[0,1],age=[80,80]))
+    result,count = stable_counts(Model(),f)
+    # For uniform dropout and a unit rate ratio, integrate 1/(1+u) on [0,1].
+    assert count==1 and np.isclose(result.iloc[0],np.log(2))
+    assert result.iloc[1]==12

@@ -65,15 +65,33 @@ def posterior_spend(f, params, fallback):
     return spend.mask(missing_prior,fallback),int(missing_prior.sum())
 
 
+def stable_counts(bg, f, days=90):
+    """Integrate the BG/NBD posterior for rows with an unstable closed form."""
+    from scipy.special import roots_jacobi
+    with np.errstate(invalid='ignore',divide='ignore',over='ignore'):
+        values = pd.Series(np.asarray(bg.predict(days,f.frequency,f.recency,f.age)),index=f.index)
+    bad = ~np.isfinite(values) | (values<0)
+    r,alpha,a,b = (float(bg.params_[k]) for k in ('r','alpha','a','b'))
+    for x,group in f.loc[bad].groupby('frequency'):
+        # u | alive follows Beta(a,b+x). Transform the quadrature from [-1,1].
+        nodes,weights = roots_jacobi(64,b+x-1,a-1)
+        u = (nodes+1)/2
+        alive = np.asarray(bg.conditional_probability_alive(group.frequency,group.recency,group.age))
+        share = days/(alpha+group.age.to_numpy()[:,None])
+        conditional = -np.expm1(-(r+x)*np.log1p(share*u))/u
+        values.loc[group.index] = alive*(conditional@(weights/weights.sum()))
+    return values,int(bad.sum())
+
+
 def probabilistic(f):
     bg = BetaGeoFitter(penalizer_coef=.01)
     bg.fit(f.frequency,f.recency,f.age)
-    expected = bg.predict(90,f.frequency,f.recency,f.age)
+    expected,integrated = stable_counts(bg,f)
     repeat = f[f.frequency>0]
     money = GammaGammaFitter(penalizer_coef=.001)
     money.fit(repeat.frequency,repeat.mean_repeat,q_constraint=True)
     spend,count = posterior_spend(f,money.params_,repeat.mean_repeat.median())
-    return expected*spend,count
+    return expected*spend,count,integrated
 
 
 def forecast(d,end):
@@ -84,8 +102,8 @@ def forecast(d,end):
     model = HistGradientBoostingRegressor(loss='poisson',max_leaf_nodes=12,max_iter=70,random_state=31)
     model.fit(train[FEATURES],y)
     f['Boosting'] = model.predict(f[FEATURES])
-    f['BG/NBD x spend'],count = probabilistic(f)
-    f.attrs['prior_fallback'] = count
+    f['BG/NBD x spend'],count,integrated = probabilistic(f)
+    f.attrs.update(prior_fallback=count,integrated=integrated)
     f['Actual'] = outcome(d,cut,f.index)
     x = StandardScaler().fit_transform(np.log1p(f[['gap','frequency','spend']]))
     f['group'] = KMeans(n_clusters=4,n_init=15,random_state=71).fit_predict(x)
@@ -127,6 +145,7 @@ def main():
         err = f[name]-f.Actual
         lines.append(f'| {name} | {err.abs().mean():.2f} | {err.sum()/f.Actual.sum():+.1%} |')
     lines += ['',f"Gamma-Gamma population mean fallback for {f.attrs['prior_fallback']:,} one-time buyers. The fallback uses median repeat spend in the calibration period."]
+    lines += ['',f"BG/NBD required numerical integration for {f.attrs['integrated']:,} customers."]
     lines += ['','## Groups at the forecast date','',
               '| Group | Customers | Days since last order | Purchase days | Prior spend | Actual next 90 days |',
               '| --- | ---: | ---: | ---: | ---: | ---: |']
