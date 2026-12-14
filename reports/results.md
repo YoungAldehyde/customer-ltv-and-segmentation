@@ -10,6 +10,8 @@
 
 Gamma-Gamma population mean fallback for 0 one-time buyers. The fallback uses median repeat spend in the calibration period.
 
+BG/NBD required numerical integration for 0 customers.
+
 ## Groups at the forecast date
 
 | Group | Customers | Days since last order | Purchase days | Prior spend | Actual next 90 days |
