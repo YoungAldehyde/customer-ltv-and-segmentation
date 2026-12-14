@@ -2,6 +2,10 @@
 
 A retention team wants to know where expected revenue is concentrated before allocating a test budget. This case study compares two forecasting methods, groups customers by purchase history and proposes three experiments.
 
+**Example decision** — For individual forecasts I would start with the purchase-frequency and spend model. Its mean absolute error was 84.76 simulated units, compared with 97.31 for boosting. For aggregate planning I would also check boosting because its total was closer to actual spend.
+
+![Purchase rate and spend by customer age](reports/chart.png)
+
 **[See the forecast comparison](reports/results.md)** · [Read the strategy memo](docs/strategy_memo.md) · [Data rules](docs/data.md)
 
 Here LTV means **90-day gross purchase value per existing customer**. The horizon is short enough to test against observed purchases. Margin, returns, discount costs and revenue beyond the horizon are outside this estimate.
