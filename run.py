@@ -53,6 +53,18 @@ def outcome(data,cut,ids):
     return data[mask].groupby('id').amount.sum().reindex(ids,fill_value=0)
 
 
+def posterior_spend(f, params, fallback):
+    """Gamma-Gamma conditional mean, including a boundary estimate at q=1."""
+    p,q,v = (float(params[k]) for k in ('p','q','v'))
+    if p<=0 or q<1 or v<=0 or not np.isfinite([p,q,v]).all():
+        raise ValueError('Invalid Gamma-Gamma parameters')
+    # At q=1 the population mean is undefined. Repeat posteriors remain finite.
+    denom = p*f.frequency + (q-1)
+    spend = p*(v+f.frequency*f.mean_repeat)/denom.where(denom>0)
+    missing_prior = (f.frequency==0) & (q<=1.000001)
+    return spend.mask(missing_prior,fallback),int(missing_prior.sum())
+
+
 def probabilistic(f):
     bg = BetaGeoFitter(penalizer_coef=.01)
     bg.fit(f.frequency,f.recency,f.age)
@@ -60,8 +72,8 @@ def probabilistic(f):
     repeat = f[f.frequency>0]
     money = GammaGammaFitter(penalizer_coef=.001)
     money.fit(repeat.frequency,repeat.mean_repeat,q_constraint=True)
-    spend = money.conditional_expected_average_profit(f.frequency,f.mean_repeat)
-    return expected*spend
+    spend,count = posterior_spend(f,money.params_,repeat.mean_repeat.median())
+    return expected*spend,count
 
 
 def forecast(d,end):
@@ -72,7 +84,8 @@ def forecast(d,end):
     model = HistGradientBoostingRegressor(loss='poisson',max_leaf_nodes=12,max_iter=70,random_state=31)
     model.fit(train[FEATURES],y)
     f['Boosting'] = model.predict(f[FEATURES])
-    f['BG/NBD x spend'] = probabilistic(f)
+    f['BG/NBD x spend'],count = probabilistic(f)
+    f.attrs['prior_fallback'] = count
     f['Actual'] = outcome(d,cut,f.index)
     x = StandardScaler().fit_transform(np.log1p(f[['gap','frequency','spend']]))
     f['group'] = KMeans(n_clusters=4,n_init=15,random_state=71).fit_predict(x)
@@ -110,9 +123,10 @@ def main():
              '','| Forecast | Mean absolute error | Total bias |','| --- | ---: | ---: |']
     for name in ['recent','BG/NBD x spend','Boosting']:
         if not np.isfinite(f[name]).all() or f[name].min()<0:
-            raise ValueError('Invalid prediction')
+            raise ValueError(f'Invalid prediction in {name}')
         err = f[name]-f.Actual
         lines.append(f'| {name} | {err.abs().mean():.2f} | {err.sum()/f.Actual.sum():+.1%} |')
+    lines += ['',f"Gamma-Gamma population mean fallback for {f.attrs['prior_fallback']:,} one-time buyers. The fallback uses median repeat spend in the calibration period."]
     lines += ['','## Groups at the forecast date','',
               '| Group | Customers | Days since last order | Purchase days | Prior spend | Actual next 90 days |',
               '| --- | ---: | ---: | ---: | ---: | ---: |']

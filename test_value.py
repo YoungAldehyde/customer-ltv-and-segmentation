@@ -23,3 +23,12 @@ def test_end_exclusive():
     day = pd.Timestamp('2024-04-01')
     d = pd.DataFrame(dict(id=[1,1],day=[day,day+WINDOW],amount=[5,10]))
     assert outcome(d,day,[1,2]).tolist()==[5,0]
+
+
+def test_gamma_boundary_keeps_repeat_posterior():
+    from run import posterior_spend
+    frame = pd.DataFrame(dict(frequency=[0,2],mean_repeat=[0.,20.]))
+    result,count = posterior_spend(frame,dict(p=2.,q=1.,v=4.),17.)
+    assert count==1 and result.tolist()==[17.,22.]
+    finite,count = posterior_spend(frame,dict(p=2.,q=3.,v=4.),17.)
+    assert count==0 and finite.tolist()==[4.,88/6]
