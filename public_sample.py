@@ -38,6 +38,7 @@ def main():
         dest = ROOT/'reports'/'public'
         dest.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(report/'chart.png',dest/'chart.png')
+        shutil.copyfile(report/'cohorts.png',dest/'cohorts.png')
         content = (report/'results.md').read_text(encoding='utf8')
         trailer = f'\n## Source\n\n{CREDIT}\n\nArchive SHA-256 `{digest.hexdigest()}`\n'
         (dest/'results.md').write_text(content+trailer,encoding='utf8')

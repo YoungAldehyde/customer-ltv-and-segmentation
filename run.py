@@ -123,29 +123,56 @@ def cohort(d,end):
     return np.array(rows).T
 
 
+METHODS=["recent","BG/NBD x spend","Boosting","Zero","Prior median"]
+
+
+def uncertainty(f,draws=1000):
+    absolute=np.abs(f[METHODS].to_numpy()-f.Actual.to_numpy()[:,None])
+    if not np.isfinite(absolute).all() or (f[METHODS]<0).any().any():
+        raise ValueError("Nonfinite or negative forecast")
+    point=absolute.mean(axis=0)
+    rng=np.random.default_rng(1729)
+    boot=np.array([absolute[rng.integers(len(f),size=len(f))].mean(axis=0) for _ in range(draws)])
+    return point,np.quantile(boot,[.025,.975],axis=0),np.quantile(boot-boot[:,0,None],[.025,.975],axis=0)
+
+
+def report(d,end):
+    cut=end-WINDOW
+    f=forecast(d,end)
+    f["Zero"]=0.
+    historical=features(d,cut-WINDOW)
+    f["Prior median"]=outcome(d,cut-WINDOW,historical.index).median()
+    mae,ci,gap=uncertainty(f)
+    lines=[f"## {cut.date()} to {end.date()} (end excluded)","",f"{len(f):,} existing customers.","",
+           "| Forecast | MAE [95% interval] | MAE minus recent [95% interval] | Total bias |","| --- | ---: | ---: | ---: |"]
+    bias=(f[METHODS].sum()/f.Actual.sum()-1)
+    for j,name in enumerate(METHODS):
+        def cell(v,ci):return f"{v:.2f} [{ci[0]:.2f}, {ci[1]:.2f}]"
+        lines.append(f"| {name} | {cell(mae[j],ci[:,j])} | {cell(mae[j]-mae[0],gap[:,j])} | {bias[name]:+.1%} |")
+    lines+=["",f"Prior fallback for {f.attrs['prior_fallback']:,} single-purchase customers. Numerical integration for {f.attrs['integrated']:,} customers.",""]
+    return f,lines,bias
+
+
 def main():
     import matplotlib.pyplot as plt
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--workbook')
-    args = parser.parse_args()
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--workbook")
+    args=parser.parse_args()
     if args.workbook:
-        d = clean(pd.concat(pd.read_excel(args.workbook,sheet_name=None).values(),ignore_index=True))
-        end = d.day.max()  # exclude the last potentially incomplete day
-        d = d[d.day<end]
-        label = 'UCI Online Retail II · GBP'
+        d=clean(pd.concat(pd.read_excel(args.workbook,sheet_name=None).values(),ignore_index=True))
+        end=d.day.max()
+        d=d[d.day<end]
+        label="UCI Online Retail II (GBP)"
     else:
-        d,end = synthetic()
-        label = 'Synthetic store · simulated currency units'
-    f = forecast(d,end)
-    lines = [f'# {label}','',f'{len(f):,} existing customers. Forecast window from {(end-WINDOW).date()} to {end.date()} exclusive.',
-             '','| Forecast | Mean absolute error | Total bias |','| --- | ---: | ---: |']
-    for name in ['recent','BG/NBD x spend','Boosting']:
-        if not np.isfinite(f[name]).all() or f[name].min()<0:
-            raise ValueError(f'Invalid prediction in {name}')
-        err = f[name]-f.Actual
-        lines.append(f'| {name} | {err.abs().mean():.2f} | {err.sum()/f.Actual.sum():+.1%} |')
-    lines += ['',f"Gamma-Gamma population mean fallback for {f.attrs['prior_fallback']:,} one-time buyers. The fallback uses median repeat spend in the calibration period."]
-    lines += ['',f"BG/NBD required numerical integration for {f.attrs['integrated']:,} customers."]
+        d,end=synthetic()
+        label="Synthetic data (simulated currency)"
+    f,lines,bias=report(d,end)
+    lines=[f"# {label}","","![Spending by decile and total error](chart.png)","",*lines]
+    if args.workbook:
+        _,previous,_=report(d,end-pd.DateOffset(years=1))
+        lines += ["### Same season one year earlier","",*previous,
+        "The lookback is shorter in the earlier window. These two periods help diagnose recurring bias but cannot identify a seasonal cause.",""]
+    lines+=["Intervals use 1,000 customer resamples with the same draws for all forecasts. They condition on the fitted models. A negative paired difference favors the candidate. The prior median uses the previous 90 days among customers already known at that window's start.",""]
     lines += ['','## Groups at the forecast date','',
               '| Group | Customers | Days since last order | Purchase days | Prior spend | Actual next 90 days |',
               '| --- | ---: | ---: | ---: | ---: | ---: |']
@@ -154,7 +181,7 @@ def main():
         role += ' · recently active' if g.gap.median()<60 else ' · lapsed'
         lines.append(f'| {role} | {len(g)} | {g.gap.median():.0f} | {g.frequency.median()+1:.0f} | {g.spend.median():.0f} | {g.Actual.mean():.2f} |')
     lines += ['','Profile inputs are medians. Actual spend is a mean. Similar clusters can receive the same description.',
-              '','![Retention and revenue by observed age](chart.png)','',
+              '','![Retention and revenue by observed age](cohorts.png)','',
               'Each point pools acquisition cohorts with a full 30-day window. Month zero includes the initial purchase.']
     out = Path('reports')
     out.mkdir(exist_ok=True)
@@ -163,8 +190,22 @@ def main():
     for ax,y,title in zip(axes,[ret*100,value],['Share purchasing (%)','Spend per eligible customer']):
         ax.plot(age,y,marker='o',color='#126456')
         ax.set(title=title,xlabel='30-day periods since first purchase')
+    fig.suptitle(label+" | Cohorts by age")
     fig.tight_layout()
-    fig.savefig(out/'chart.png')
+    fig.savefig(out/'cohorts.png',dpi=130)
+    fig,(left,right)=plt.subplots(1,2,figsize=(10,3.8))
+    bucket=pd.qcut(f["BG/NBD x spend"].rank(method="first"),10,labels=False)+1
+    means=f.groupby(bucket)[["BG/NBD x spend","Actual"]].mean()
+    left.plot(means.index,means.Actual,marker="o",label="Actual",color="#167761")
+    left.plot(means.index,means["BG/NBD x spend"],marker="o",label="BG/NBD x spend",color="#3b5e93")
+    left.set(xlabel="Predicted spend decile (low to high)",ylabel="Average next 90 days",xticks=range(1,11))
+    left.legend()
+    right.barh(METHODS,bias*100,color=["#939dab","#3b5e93","#167761","#adb3bd","#adb3bd"])
+    right.set_xlabel("Total bias (%)")
+    right.axvline(0,color="#303030",linewidth=.8)
+    fig.suptitle(label+" | 90 days from "+str((end-WINDOW).date()))
+    fig.tight_layout()
+    fig.savefig(out/'chart.png',dpi=130)
     (out/'results.md').write_text('\n'.join(lines)+'\n',encoding='utf8')
 
 

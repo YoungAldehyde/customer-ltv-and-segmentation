@@ -52,3 +52,11 @@ def test_invalid_closed_form_is_integrated():
     # For uniform dropout and a unit rate ratio, integrate 1/(1+u) on [0,1].
     assert count==1 and np.isclose(result.iloc[0],np.log(2))
     assert result.iloc[1]==12
+
+
+def test_same_prediction_has_zero_paired_error():
+    from run import METHODS,uncertainty
+    f=pd.DataFrame({n:[1.,4.,7.] for n in METHODS})
+    f["Actual"]=[0.,4.,9.]
+    point,ci,delta=uncertainty(f,30)
+    assert (point==1).all() and (delta==0).all()
